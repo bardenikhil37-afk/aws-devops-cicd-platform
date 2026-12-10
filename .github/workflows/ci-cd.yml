@@ -46,3 +46,19 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/employee-app:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/employee-app:${{ github.sha }}
+  deploy:
+    needs: test-and-build
+    if: github.event_name == 'push'
+    runs-on: self-hosted
+
+    steps:
+      - name: Deploy to Minikube
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          kubectl config use-context minikube123
+          kubectl set image deployment/employee-app employee-app=${DOCKERHUB_USERNAME}/employee-app:${IMAGE_TAG}
+          kubectl patch deployment employee-app --type=strategic -p '{"spec":{"template":{"spec":{"containers":[{"name":"employee-app","imagePullPolicy":"Always"}]}}}}'
+          kubectl rollout status deployment/employee-app --timeout=180s
+          kubectl get pods
